@@ -36,6 +36,7 @@ catch (InterceptionUnavailableException)
 }
 
 interceptor.MacroKeyDown += key => Console.WriteLine($"Pressed: {KeyNames.Describe(key)}");
+interceptor.MacroKeyUp += key => Console.WriteLine($"Released: {KeyNames.Describe(key)}");
 
 // "Press a key on the keyboard you want to use as the macro keyboard":
 interceptor.DeviceLearned += target => interceptor.Target = target;

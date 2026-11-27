@@ -9,7 +9,7 @@ public sealed record MacroKeyboardTarget(string HardwareId, int Device);
 
 /// <summary>
 /// Owns the Interception context and a high-priority thread that receives every keystroke from every keyboard.
-/// Strokes from the macro keyboard are swallowed and reported via <see cref="MacroKeyDown"/>;
+/// Strokes from the macro keyboard are swallowed and reported via <see cref="MacroKeyDown"/> and <see cref="MacroKeyUp"/>;
 /// everything else is forwarded untouched. Events fire on the interception thread, so handlers must be quick:
 /// while this thread is busy, all keyboards are frozen.
 /// </summary>
@@ -26,6 +26,8 @@ public sealed class KeyboardInterceptor : IDisposable
 
     // Only touched on the interception thread.
     readonly HashSet<int> swallowedDown = [];
+    // Subset of swallowedDown that was reported via MacroKeyDown (not the identifying press while learning).
+    readonly HashSet<int> reportedDown = [];
     readonly string?[] hardwareIds = new string?[MaxKeyboard + 1];
     readonly long[] hardwareIdTimes = new long[MaxKeyboard + 1];
 
@@ -33,6 +35,12 @@ public sealed class KeyboardInterceptor : IDisposable
 
     /// <summary>Key id (see <see cref="KeyNames"/>) pressed on the macro keyboard. Auto-repeat is filtered out.</summary>
     public event Action<int>? MacroKeyDown;
+
+    /// <summary>
+    /// Key id released on the macro keyboard. Raised exactly once for every <see cref="MacroKeyDown"/>,
+    /// even if <see cref="Enabled"/> or <see cref="Target"/> changed while the key was held.
+    /// </summary>
+    public event Action<int>? MacroKeyUp;
 
     /// <summary>Raised after <see cref="StartLearning"/> when any keyboard sends a key down.</summary>
     public event Action<MacroKeyboardTarget>? DeviceLearned;
@@ -110,14 +118,21 @@ public sealed class KeyboardInterceptor : IDisposable
         {
             // Only swallow a release whose press we swallowed. Otherwise a key held while the macro
             // keyboard was enabled/learned would stay "stuck down" in Windows.
-            return swallowedDown.Remove(key);
+            if (!swallowedDown.Remove(key))
+                return false;
+            if (reportedDown.Remove(key))
+                MacroKeyUp?.Invoke(key);
+            return true;
         }
 
         if (!Enabled || !IsMacroKeyboard(device))
             return false;
 
         if (swallowedDown.Add(key))
+        {
+            reportedDown.Add(key);
             MacroKeyDown?.Invoke(key);
+        }
         return true;
     }
 
