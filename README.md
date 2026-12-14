@@ -1,8 +1,41 @@
 # MacroKeyboard
 
-Identifies and intercepts input from a second ("macro") keyboard via the [Interception](https://github.com/oblitum/Interception)
-driver. This way, you can use one of your keyboards as a dedicated controller for your app - triggering actions
-instead of typing - while your other keyboard keeps working normally in Windows.
+**Turn a spare keyboard into a dedicated macro pad for your .NET app on Windows.**
+
+<!-- TODO: add a short demo GIF here (docs/demo.gif): press keys on the second keyboard, show the app reacting
+     while the main keyboard keeps typing normally. -->
+
+**The problem:** Windows treats every keyboard as the same keyboard. Plug in a second one and its keys still
+type into whatever window has focus, and normal keyboard hooks can't tell which device a key came from. So you
+can't use a cheap spare keyboard as a hotkey or macro board without it interfering with your typing.
+
+MacroKeyboard fixes that. It uses the [Interception](https://github.com/oblitum/Interception) driver to find
+out which physical keyboard each keystroke came from. Keys from your chosen "macro" keyboard reach your app as
+events and never reach Windows. Your main keyboard keeps working normally.
+
+## Features
+
+- **Per-device capture:** keys from the macro keyboard are swallowed and raised as `MacroKeyDown` / `MacroKeyUp`
+  events. Every other keyboard is passed through untouched.
+- **"Press a key to pick" setup:** `StartLearning()` picks whichever keyboard is pressed next as the macro keyboard.
+- **Survives replugging:** the keyboard is tracked by hardware ID, so it's found again under a new device number
+  (`DeviceMoved`). Two identical keyboard models are still told apart.
+- **Clean key events:** auto-repeat is filtered out, every key-down gets exactly one key-up, and keys never get
+  "stuck down" in Windows.
+- **Layout-independent keys:** keys are identified by scan code, and `KeyNames.Describe` gives readable names
+  ("Num 7", "F13", "Pause").
+- **Drop-in package:** a single NuGet package with the native `interception.dll` bundled.
+
+What it looks like from your app (output of the usage sample below; the hardware ID will vary):
+
+```text
+Press a key on the keyboard you want to use as the macro keyboard...
+Macro keyboard: HID\VID_046D&PID_C31C
+Pressed: Num 7
+Released: Num 7
+Pressed: F
+Released: F
+```
 
 Used by [SoundpadTranslator](https://github.com/tomandesMSH/SoundpadTranslator) and
 [Keyboard Utils](https://github.com/tomandesMSH/Keyboard-Utils), and will be used for more of my projects.
@@ -39,7 +72,12 @@ interceptor.MacroKeyDown += key => Console.WriteLine($"Pressed: {KeyNames.Descri
 interceptor.MacroKeyUp += key => Console.WriteLine($"Released: {KeyNames.Describe(key)}");
 
 // "Press a key on the keyboard you want to use as the macro keyboard":
-interceptor.DeviceLearned += target => interceptor.Target = target;
+interceptor.DeviceLearned += target =>
+{
+    interceptor.Target = target; // persist target to restore it on next launch
+    Console.WriteLine($"Macro keyboard: {target.HardwareId}");
+};
+Console.WriteLine("Press a key on the keyboard you want to use as the macro keyboard...");
 interceptor.StartLearning();
 ```
 
